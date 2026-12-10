@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useAuthStore } from '../stores/auth'
+
 import {
   fetchDashboardSummary,
   fetchDashboardNodes,
@@ -10,6 +11,8 @@ import {
   type DashboardSummary,
   type NodeStatistics,
   type DailyTrend,
+  type DashboardPeriod,
+  type DashboardFilters,
 } from '../services/dashboardApi'
 
 const router = useRouter()
@@ -31,6 +34,43 @@ const totalNodes = ref(0)
 const loadingNodes = ref(false)
 const nodesError = ref('')
 
+const selectedNodeName = ref('')
+const selectedPeriod = ref<DashboardPeriod>(30)
+
+const appliedFilters = ref<DashboardFilters>({
+  periodDays: 30,
+})
+
+const filtersLoading = computed(
+  () => loadingSummary.value || loadingNodes.value || loadingTrends.value,
+)
+
+function applyFilters() {
+  if (filtersLoading.value) return
+
+  const nodeName = selectedNodeName.value.trim()
+
+  appliedFilters.value = {
+    periodDays: selectedPeriod.value,
+    nodeName: nodeName || undefined,
+  }
+
+  nodesPage.value = 1
+
+  void loadSummary()
+  void loadNodes(1)
+  void loadTrends()
+}
+
+function clearFilters() {
+  if (filtersLoading.value) return
+
+  selectedNodeName.value = ''
+  selectedPeriod.value = 30
+
+  applyFilters()
+}
+
 function formatCount(value: number): string {
   return formatter.format(value)
 }
@@ -50,7 +90,7 @@ async function loadSummary() {
   summaryError.value = ''
 
   try {
-    summary.value = await fetchDashboardSummary()
+    summary.value = await fetchDashboardSummary(appliedFilters.value)
   } catch (error) {
     summary.value = null
     summaryError.value =
@@ -67,7 +107,9 @@ async function loadNodes(targetPage = nodesPage.value) {
   nodesError.value = ''
 
   try {
-    const response = await fetchDashboardNodes(targetPage, nodesPageSize)
+    const response = await fetchDashboardNodes(targetPage, nodesPageSize, {
+      periodDays: appliedFilters.value.periodDays,
+    })
 
     nodes.value = response.items
     nodesPage.value = response.page
@@ -132,9 +174,10 @@ async function loadTrends() {
 
   loadingTrends.value = true
   trendsError.value = ''
+  trends.value = []
 
   try {
-    const response = await fetchDashboardTrends()
+    const response = await fetchDashboardTrends(appliedFilters.value)
     trends.value = response.items
   } catch (error) {
     trendsError.value =
@@ -146,27 +189,28 @@ async function loadTrends() {
 
 const hasTrendData = computed(() => trends.value.some((day) => day.total_executions > 0))
 
-// Completar con ceros los días sin ejecuciones.
-// Todos los días se interpretan en UTC.
 const trendDays = computed(() => {
+  const periodDays = appliedFilters.value.periodDays ?? 30
+
   const byDate = new Map(trends.value.map((item) => [item.day, item]))
 
   const start = new Date()
   start.setUTCHours(0, 0, 0, 0)
-  start.setUTCDate(start.getUTCDate() - 29)
+  start.setUTCDate(start.getUTCDate() - (periodDays - 1))
 
-  return Array.from({ length: 30 }, (_, index) => {
+  return Array.from({ length: periodDays }, (_, index) => {
     const date = new Date(start)
     date.setUTCDate(start.getUTCDate() + index)
 
     const key = date.toISOString().slice(0, 10)
+    const day = byDate.get(key)
 
     return {
       day: key,
-      pass_count: byDate.get(key)?.pass_count ?? 0,
-      fail_count: byDate.get(key)?.fail_count ?? 0,
-      error_count: byDate.get(key)?.error_count ?? 0,
-      incomplete_count: byDate.get(key)?.incomplete_count ?? 0,
+      pass_count: day?.pass_count ?? 0,
+      fail_count: day?.fail_count ?? 0,
+      error_count: day?.error_count ?? 0,
+      incomplete_count: day?.incomplete_count ?? 0,
     }
   })
 })
@@ -194,7 +238,9 @@ const trendChart = computed(() => {
 
   const maxY = Math.max(4, Math.ceil(maximum / 4) * 4)
 
-  const x = (index: number) => left + (index / 29) * plotWidth
+  const lastIndex = trendDays.value.length - 1
+
+  const x = (index: number) => left + (index / Math.max(1, lastIndex)) * plotWidth
 
   const y = (value: number) => top + plotHeight * (1 - value / maxY)
 
@@ -214,7 +260,9 @@ const trendChart = computed(() => {
     }
   })
 
-  const xTicks = [0, 7, 14, 21, 29].map((index) => {
+  const xTickIndices = Array.from({ length: 5 }, (_, index) => Math.round((index * lastIndex) / 4))
+
+  const xTicks = xTickIndices.map((index) => {
     const day = trendDays.value[index]!
 
     return {
@@ -301,6 +349,61 @@ onMounted(() => {
         <span class="role-badge">
           {{ authStore.userRole }}
         </span>
+      </section>
+
+      <section class="filters-section" aria-labelledby="dashboard-filters-title">
+        <div class="filters-heading">
+          <h2 id="dashboard-filters-title">Filtros del dashboard</h2>
+
+          <p>Selecciona un servidor y un período de consulta.</p>
+        </div>
+
+        <div class="filters-grid">
+          <div class="filter-field">
+            <label for="dashboard-node"> Servidor / Nodo </label>
+
+            <input
+              id="dashboard-node"
+              v-model.trim="selectedNodeName"
+              type="text"
+              list="dashboard-node-options"
+              maxlength="100"
+              placeholder="Todos los servidores"
+              autocomplete="off"
+            />
+
+            <datalist id="dashboard-node-options">
+              <option v-for="node in nodes" :key="node.node_name" :value="node.node_name" />
+            </datalist>
+          </div>
+
+          <div class="filter-field">
+            <label for="dashboard-period"> Período </label>
+
+            <select id="dashboard-period" v-model.number="selectedPeriod">
+              <option :value="7">Últimos 7 días</option>
+              <option :value="30">Últimos 30 días</option>
+              <option :value="90">Últimos 90 días</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filters-actions">
+          <button type="button" :disabled="filtersLoading" @click="applyFilters">
+            Aplicar filtros
+          </button>
+
+          <button
+            type="button"
+            class="clear-filters-button"
+            :disabled="filtersLoading"
+            @click="clearFilters"
+          >
+            Limpiar filtros
+          </button>
+        </div>
+
+        <p class="filters-note">Los filtros se aplicarán al presionar "Aplicar filtros".</p>
       </section>
 
       <section class="statistics-section">
@@ -499,7 +602,7 @@ onMounted(() => {
         <div class="section-heading">
           <div>
             <h2>Tendencias de ejecuciones</h2>
-            <p>Resultados diarios de los últimos 30 días UTC.</p>
+            <p>Resultados diarios de los últimos {{ appliedFilters.periodDays ?? 30 }} días UTC.</p>
           </div>
 
           <button
@@ -531,7 +634,7 @@ onMounted(() => {
               class="trends-chart"
               viewBox="0 0 960 320"
               role="img"
-              aria-label="Gráfica de resultados diarios de pruebas de servidores durante los últimos 30 días"
+              :aria-label="`Gráfica de resultados diarios de los últimos ${appliedFilters.periodDays ?? 30} días UTC`"
             >
               <g v-for="tick in trendChart.yTicks" :key="tick.value">
                 <line
@@ -589,7 +692,8 @@ onMounted(() => {
         </template>
 
         <p v-else-if="!loadingTrends && !trendsError" class="empty-message">
-          No existen ejecuciones registradas durante los últimos 30 días.
+          No existen ejecuciones registradas durante los últimos
+          {{ appliedFilters.periodDays ?? 30 }} días.
         </p>
       </section>
     </div>
@@ -971,5 +1075,107 @@ onMounted(() => {
   .trends-controls {
     justify-content: flex-start;
   }
+}
+
+/* ========================================
+   FILTROS DEL DASHBOARD
+======================================== */
+
+.filters-section {
+  margin-bottom: 24px;
+  padding: 24px;
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 4px 20px #0000000a;
+}
+
+.filters-heading {
+  margin-bottom: 20px;
+}
+
+.filters-heading h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+}
+
+.filters-heading p {
+  margin: 0;
+  color: #64748b;
+}
+
+.filters-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filter-field label {
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.filter-field input,
+.filter-field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: white;
+  color: #1e293b;
+  font: inherit;
+}
+
+.filter-field input:focus,
+.filter-field select:focus {
+  outline: 2px solid #116c88;
+  outline-offset: 2px;
+}
+
+.filters-note {
+  margin: 16px 0 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+@media (max-width: 650px) {
+  .filters-section {
+    padding: 16px;
+  }
+
+  .filters-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.filters-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.filters-actions button {
+  width: auto;
+  padding: 11px 18px;
+}
+
+.clear-filters-button {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.clear-filters-button:hover {
+  background: #cbd5e1;
 }
 </style>
