@@ -158,7 +158,6 @@ async function handleUpload() {
       logFileInput.value.value = ''
     }
 
-    // Mostrar el historial completo, incluida la nueva ejecución.
     selectedNodeName.value = ''
     selectedResult.value = ''
     appliedFilters.value = {}
