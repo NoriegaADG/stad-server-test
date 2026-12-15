@@ -5,6 +5,7 @@ import DashboardView from '../views/DashboardView.vue'
 import ChangePasswordView from '../views/ChangePasswordView.vue'
 import AdminUsersView from '../views/AdminUsersView.vue'
 import ExecutionsView from '../views/ExecutionsView.vue'
+import AuditLogsView from '../views/AuditLogsView.vue'
 
 import { useAuthStore } from '../stores/auth'
 
@@ -61,6 +62,16 @@ const router = createRouter({
         requiresAuth: true,
       },
     },
+
+    {
+      path: '/admin/audit',
+      name: 'admin-audit',
+      component: AuditLogsView,
+      meta: {
+        requiresAuth: true,
+      },
+    },
+
     {
       path: '/:pathMatch(.*)*',
       redirect: '/dashboard',
@@ -99,7 +110,7 @@ router.beforeEach(async (to) => {
     return { name: 'dashboard' }
   }
 
-  if (to.name === 'admin-users' && authStore.userRole !== 'ADMIN') {
+  if ((to.name === 'admin-users' || to.name === 'admin-audit') && authStore.userRole !== 'ADMIN') {
     return { name: 'dashboard' }
   }
 

@@ -355,6 +355,10 @@ onMounted(() => {
             Administrar usuarios
           </RouterLink>
 
+          <RouterLink v-if="authStore.userRole === 'ADMIN'" to="/admin/audit" class="admin-link">
+            Auditoría
+          </RouterLink>
+
           <button
             type="button"
             class="logout-button"
