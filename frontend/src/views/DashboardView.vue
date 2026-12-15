@@ -342,6 +342,15 @@ onMounted(() => {
         </div>
 
         <div class="header-actions">
+          <RouterLink
+            v-if="authStore.userRole === 'ADMIN' || authStore.userRole === 'ENGINEER'"
+            to="/executions#upload"
+            class="admin-link"
+          >
+            Cargar log
+          </RouterLink>
+
+          <RouterLink to="/executions" class="admin-link"> Gestión de ejecuciones </RouterLink>
           <RouterLink v-if="authStore.userRole === 'ADMIN'" to="/admin/users" class="admin-link">
             Administrar usuarios
           </RouterLink>

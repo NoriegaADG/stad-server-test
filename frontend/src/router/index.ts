@@ -4,11 +4,28 @@ import LoginView from '../views/LoginView.vue'
 import DashboardView from '../views/DashboardView.vue'
 import ChangePasswordView from '../views/ChangePasswordView.vue'
 import AdminUsersView from '../views/AdminUsersView.vue'
+import ExecutionsView from '../views/ExecutionsView.vue'
 
 import { useAuthStore } from '../stores/auth'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+
+  scrollBehavior(to, _from, savedPosition) {
+    if (savedPosition) {
+      return savedPosition
+    }
+
+    if (to.hash) {
+      return {
+        el: to.hash,
+        top: 16,
+        behavior: 'smooth',
+      }
+    }
+
+    return { top: 0 }
+  },
 
   routes: [
     {
@@ -24,6 +41,14 @@ const router = createRouter({
       path: '/dashboard',
       name: 'dashboard',
       component: DashboardView,
+      meta: {
+        requiresAuth: true,
+      },
+    },
+    {
+      path: '/executions',
+      name: 'executions',
+      component: ExecutionsView,
       meta: {
         requiresAuth: true,
       },
