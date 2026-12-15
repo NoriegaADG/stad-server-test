@@ -159,6 +159,7 @@ class NodeStatisticsPage(BaseModel):
 def get_node_statistics(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    node_name: str | None = Query(default=None, min_length=1, max_length=100,),
     started_from: datetime | None = Query(default=None),
     started_to: datetime | None = Query(default=None),
     db: Session = Depends(get_db),
@@ -181,6 +182,11 @@ def get_node_statistics(
         )
 
     filters = []
+
+    if node_name is not None:
+        filters.append(
+            TestExecution.node_name == node_name
+        )
 
     if started_from is not None:
         filters.append(

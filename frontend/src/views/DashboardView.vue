@@ -26,6 +26,7 @@ const logoutError = ref('')
 const formatter = new Intl.NumberFormat('es-MX')
 
 const nodes = ref<NodeStatistics[]>([])
+const availableNodeNames = ref<string[]>([])
 
 const nodesPage = ref(1)
 const nodesPageSize = 10
@@ -100,6 +101,30 @@ async function loadSummary() {
   }
 }
 
+async function loadAvailableNodes() {
+  const names: string[] = []
+  let page = 1
+
+  try {
+    while (true) {
+      const response = await fetchDashboardNodes(page, 100)
+
+      names.push(...response.items.map((node) => node.node_name))
+
+      if (page * 100 >= response.total_nodes || response.items.length === 0) {
+        break
+      }
+
+      page++
+    }
+
+    availableNodeNames.value = names.sort()
+  } catch (error) {
+    availableNodeNames.value = []
+    console.error('No fue posible cargar los nodos disponibles', error)
+  }
+}
+
 async function loadNodes(targetPage = nodesPage.value) {
   if (loadingNodes.value) return
 
@@ -109,6 +134,7 @@ async function loadNodes(targetPage = nodesPage.value) {
   try {
     const response = await fetchDashboardNodes(targetPage, nodesPageSize, {
       periodDays: appliedFilters.value.periodDays,
+      nodeName: appliedFilters.value.nodeName,
     })
 
     nodes.value = response.items
@@ -289,6 +315,7 @@ const trendChart = computed(() => {
 })
 
 onMounted(() => {
+  void loadAvailableNodes()
   void loadSummary()
   void loadNodes()
   void loadTrends()
@@ -373,7 +400,7 @@ onMounted(() => {
             />
 
             <datalist id="dashboard-node-options">
-              <option v-for="node in nodes" :key="node.node_name" :value="node.node_name" />
+              <option v-for="nodeName in availableNodeNames" :key="nodeName" :value="nodeName" />
             </datalist>
           </div>
 
@@ -401,6 +428,21 @@ onMounted(() => {
           >
             Limpiar filtros
           </button>
+        </div>
+
+        <div class="applied-filters" role="status" aria-live="polite">
+          <span class="applied-filters-label">
+            <span aria-hidden="true">✓</span>
+            Filtros aplicados:
+          </span>
+
+          <span class="applied-filter-tag">
+            {{ appliedFilters.nodeName || 'Todos los servidores' }}
+          </span>
+
+          <span class="applied-filter-tag">
+            Últimos {{ appliedFilters.periodDays ?? 30 }} días
+          </span>
         </div>
 
         <p class="filters-note">Los filtros se aplicarán al presionar "Aplicar filtros".</p>
@@ -1177,5 +1219,35 @@ onMounted(() => {
 
 .clear-filters-button:hover {
   background: #cbd5e1;
+}
+
+/* Indicador de filtros aplicados */
+
+.applied-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.applied-filters-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #047857;
+}
+
+.applied-filter-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: 20px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
 }
 </style>

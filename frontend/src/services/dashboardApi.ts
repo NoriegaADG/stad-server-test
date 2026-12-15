@@ -76,7 +76,7 @@ export interface NodeStatisticsPage {
 export async function fetchDashboardNodes(
   page = 1,
   pageSize = 10,
-  filters: Pick<DashboardFilters, 'periodDays'> = {},
+  filters: DashboardFilters = {},
 ): Promise<NodeStatisticsPage> {
   const params = new URLSearchParams({
     page: String(page),
@@ -84,6 +84,7 @@ export async function fetchDashboardNodes(
   })
 
   appendPeriod(params, filters.periodDays)
+  appendNodeName(params, filters.nodeName)
 
   return apiRequest<NodeStatisticsPage>(`/api/v1/dashboard/nodes?${params.toString()}`, {
     cache: 'no-store',

@@ -668,3 +668,24 @@ def test_trends_invalid_filters(
     )
 
     assert response.status_code == 422
+
+@pytest.mark.parametrize(
+    "role",
+    ["ADMIN", "ENGINEER", "VIEWER"],
+)
+def test_nodes_filter_by_name(dashboard_data, role):
+    node = dashboard_data["node_a"]
+
+    response = get_nodes(
+        dashboard_data["tokens"][role],
+        f"?node_name={node}",
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["total_nodes"] == 1
+    assert len(data["items"]) == 1
+    assert data["items"][0]["node_name"] == node
+    assert data["items"][0]["total_executions"] == 3

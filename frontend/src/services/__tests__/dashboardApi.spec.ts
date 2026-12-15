@@ -84,4 +84,19 @@ describe('Dashboard API - filtros', () => {
 
     expect(url.searchParams.has('node_name')).toBe(false)
   })
+
+  it('filtra las estadísticas de nodos por nombre', async () => {
+    await fetchDashboardNodes(1, 10, {
+      nodeName: ' NODE0001 ',
+      periodDays: 90,
+    })
+
+    const url = getRequestedUrl()
+
+    expect(url.pathname).toBe('/api/v1/dashboard/nodes')
+    expect(url.searchParams.get('node_name')).toBe('NODE0001')
+    expect(url.searchParams.get('page')).toBe('1')
+    expect(url.searchParams.get('page_size')).toBe('10')
+    expect(url.searchParams.has('started_from')).toBe(true)
+  })
 })
