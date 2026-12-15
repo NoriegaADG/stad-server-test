@@ -1,4 +1,3 @@
-
 # STAD — System Architecture
 
 ## 1. Overview
@@ -188,4 +187,3 @@ Before production use, STAD requires additional
 deployment hardening, including HTTPS, secure
 cookie configuration, secret management,
 database backups and operational monitoring.
-```
